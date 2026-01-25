@@ -3,6 +3,7 @@ package com.chen.webflux.controller;
 import io.minio.MinioClient;
 import io.minio.ObjectWriteResponse;
 import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
 import io.minio.errors.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -21,6 +22,8 @@ import java.io.ByteArrayInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.InvalidKeyException;
+import java.security.NoSuchAlgorithmException;
 import java.util.Enumeration;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -40,14 +43,28 @@ public class FileUploadController {
     public Mono<String> upLoadFileRelease(@RequestPart("file")FilePart file){
         // 上传文件到MinIO
         Mono<String> minIo = uploadFileToMinIo(file);
-
         // 如果 minIo 执行失败或者出现异常,则调用上传文件到本地的方法,否则直接返回
         return minIo.onErrorResume(throwable -> {
             // 当MinIO上传失败时，执行本地上传逻辑
             return uploadFileToLocal(file);
         });
-
     }
+
+    @GetMapping("delete_file")
+    public Mono<String> deleteFile(String fileName){
+        try {
+            minioClient.removeObject(RemoveObjectArgs.builder()
+                    .bucket("study-aissistant")
+                    .object(fileName)
+                    .build())
+            ;
+        } catch (Exception e) {
+            return Mono.just("删除失败:"+e.getMessage());
+        }
+        return Mono.just("删除成功");
+    }
+
+
 
     public Mono<String> uploadFileToLocal(@RequestPart("file")FilePart file){
         String url="http://127.0.0.1:9198/study-aissistant/"+file.filename();

@@ -18,7 +18,10 @@ import org.springframework.http.codec.multipart.FilePart;
 import reactor.core.scheduler.Schedulers;
 
 import java.io.ByteArrayInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.util.Enumeration;
 import java.util.concurrent.ConcurrentHashMap;
 
 
@@ -33,9 +36,27 @@ public class FileUploadController {
         return  Mono.just("Hello Word");
 
     }
+    @PostMapping("upload_file")
+    public Mono<String> upLoadFileRelease(@RequestPart("file")FilePart file){
+        // 上传文件到MinIO
+        Mono<String> minIo = uploadFileToMinIo(file);
 
+        // 如果 minIo 执行失败或者出现异常,则调用上传文件到本地的方法,否则直接返回
+        return minIo.onErrorResume(throwable -> {
+            // 当MinIO上传失败时，执行本地上传逻辑
+            return uploadFileToLocal(file);
+        });
+
+    }
+
+    public Mono<String> uploadFileToLocal(@RequestPart("file")FilePart file){
+        String url="http://127.0.0.1:9198/study-aissistant/"+file.filename();
+        return Mono.just(url);
+    }
+
+     //采用同步的方法上传文件
     @PostMapping("upload_file_tomcat")
-    public Mono<String>  uploadFile(MultipartFile file) throws Exception {
+    public Mono<String>  uploadFileTomcat(MultipartFile file) throws Exception {
         ObjectWriteResponse objectWriteResponse = minioClient.putObject(PutObjectArgs.builder()
                 .bucket("study-aissistant")
                         .object(file.getName())
@@ -106,8 +127,8 @@ public class FileUploadController {
                 });
     }
 
-    @PostMapping("upload_file_cache2")
-    public Mono<String> uploadFileFluxCacheV2(@RequestPart("file") FilePart file) {
+    @PostMapping("upload_file_minio")
+    public Mono<String> uploadFileToMinIo(@RequestPart("file") FilePart file) {
         String fileName = file.filename();
         return DataBufferUtils.join(file.content())
                 .flatMap(dataBuffer -> {
@@ -124,10 +145,8 @@ public class FileUploadController {
                                 images.put(fileName, fileBytes);
 
                                 // 创建非阻塞输入流
-                                ByteArrayInputStream inputStream = new ByteArrayInputStream(fileBytes);
-
                                 // MinIO上传
-                                try {
+                                try(ByteArrayInputStream inputStream = new ByteArrayInputStream(fileBytes)) {
                                     ObjectWriteResponse response = minioClient.putObject(
                                             PutObjectArgs.builder()
                                                     .bucket("study-aissistant")
@@ -144,6 +163,39 @@ public class FileUploadController {
                 })
                 .subscribeOn(Schedulers.boundedElastic());  // 指定弹性线程池
     }
+
+
+    @GetMapping("save_image")
+    public void   save_image(){
+
+        for(String file:images.keySet()){
+            saveImageToLocal(file,"F:\\Download");
+        }
+
+
+    }
+    //保存图片到本地文件
+    public static void saveImageToLocal(String fileName, String localPath) {
+        try {
+            // 从ConcurrentHashMap获取字节流
+            byte[] imageBytes = images.get(fileName);
+            if (imageBytes == null) {
+                System.err.println("文件不存在: " + fileName);
+                return;
+            }
+
+            // 保存到本地文件
+            String filePath = localPath + "\\" + fileName;
+            try (FileOutputStream fos = new FileOutputStream(filePath)) {
+                fos.write(imageBytes);
+                fos.flush();
+                System.out.println("图片已保存到: " + filePath);
+            }
+        } catch (IOException e) {
+            System.err.println("保存图片失败: " + e.getMessage());
+        }
+    }
+
 
 
 }

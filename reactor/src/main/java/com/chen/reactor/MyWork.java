@@ -6,14 +6,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.util.Arrays;
+import java.util.*;
 
 public class MyWork {
 
 
     public static void main(String[] args) {
 
-        flow1_2();
+        collection_6();
 
     }
 
@@ -79,16 +79,75 @@ public class MyWork {
         // 将List展开为独立元素
                 Mono.just(Arrays.asList("A", "B", "C"))
                         .flatMapMany(Flux::fromIterable)
-                        .subscribe(item -> System.out.println(item));
+                        .subscribe(System.out::println);
         // 输出: A → B → C
 
         // 从Mono中提取流式数据
                 Mono.just("hello")
                         .flatMapMany(s -> Flux.fromArray(s.split("")))
-                        .subscribe(c ->System.out.println(c));
+                        .subscribe(System.out::println);
         // 输出: h → e → l → l → o
             }
 
 
+
+       public static  void collection_1(){
+           Flux<String> flux = Flux.just("apple", "banana", "cherry");
+           Mono<List<String>> collected = flux.collectList();
+           collected.subscribe(System.out::println);
+          // 输出: [apple, banana, cherry]
+       }
+
+    public static  void collection_2(){
+        Flux<String> flux = Flux.just("apple1", "banana1", "cherry1");
+        Mono<StringBuilder> collect = flux.collect(StringBuilder::new, StringBuilder::append);
+        Mono<StringBuilder> stringBuilderMono = collect.flatMap(x -> Mono.just(x.append("chen")));
+        stringBuilderMono.subscribe(System.out::println);
+        // 输出: apple1banana1cherry1chen
+    }
+
+    public static  void collection_3(){
+        Flux<String> flux = Flux.just("apple2", "banana2", "cherry2");
+        Mono<StringBuilder> collect = flux.collect(StringBuilder::new, StringBuilder::append);
+        Flux<StringBuilder> chen = collect.flatMapMany(x -> Flux.just(x.append("chen")));
+        chen.subscribe(System.out::println);
+        // 输出: apple2banana2cherry3chen
+    }
+
+    public static  void collection_4(){
+        Flux<String> flux = Flux.just("banana", "apple_chenZhiZhe", "cherry");
+        Mono<List<String>> sorted = flux.collectSortedList();
+        sorted.subscribe(list -> System.out.println(list));
+         // 输出: [apple_chenZhiZhe, banana, cherry]
+
+        // 使用自定义排序
+                Mono<List<String>> sortedByLength = flux.collectSortedList(Comparator.comparing(String::length));
+                sortedByLength.subscribe(list -> System.out.println(list));
+        // 输出: [banana, cherry, apple_chenZhiZhe] (按长度排序)
+
+    }
+
+    public static  void collection_5(){
+        Flux<String> flux = Flux.just("apple", "banana", "cherry");
+        Mono<Map<String, Integer>> map = flux.collectMap(
+                s -> s,           // 键生成函数
+                s -> s.length()   // 值生成函数
+        );
+        map.subscribe(m -> System.out.println(m));
+       // 输出: {apple=5, banana=6, cherry=6}
+    }
+
+
+
+    public static  void collection_6(){
+        Flux<String> flux = Flux.just("apple", "banana", "cherry", "apricot");
+        Mono<Map<String, Collection<String>>> multiMap = flux.collectMultimap(
+                s -> s.substring(0, 1),  // 键生成函数（首字母）
+                s -> s                   // 值生成函数
+        );
+        multiMap.subscribe(m -> System.out.println(m));
+      // 输出: {a=[apple, apricot], b=[banana], c=[cherry]}
+
+    }
 
 }
